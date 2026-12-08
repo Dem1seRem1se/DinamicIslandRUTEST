@@ -4,12 +4,14 @@ on:
   push:
     branches:
       - rust/wgpu-prototype
+      - testing/transparency
     paths:
       - "rust/**"
       - ".github/workflows/rust-wgpu-prototype.yml"
   pull_request:
     branches:
       - rust/wgpu-prototype
+      - testing/transparency
     paths:
       - "rust/**"
       - ".github/workflows/rust-wgpu-prototype.yml"
