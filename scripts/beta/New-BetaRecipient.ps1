@@ -11,12 +11,12 @@ $ErrorActionPreference = "Stop"
 
 $ageKeygen = Get-Command "age-keygen" -ErrorAction SilentlyContinue
 if (-not $ageKeygen) {
-    throw "Не найдена команда age-keygen. Установите age и повторите запуск."
+    throw "age-keygen was not found. Install age and try again."
 }
 
 $repoRoot = (Get-Location).Path
 if (-not (Test-Path (Join-Path $repoRoot ".git"))) {
-    throw "Запустите скрипт из корня локального клона репозитория."
+    throw "Run this script from the root of a Git clone."
 }
 
 $recipientsPath = Join-Path $repoRoot $RecipientsFile
@@ -48,43 +48,43 @@ Set-Acl -LiteralPath $privateDirectory -AclObject $directoryAcl
 $safeLabel = $Label.ToLowerInvariant()
 $identityPath = Join-Path $privateDirectory "$safeLabel.agekey"
 if (Test-Path $identityPath) {
-    throw "Файл ключа уже существует: $identityPath. Выберите другой Label; существующий ключ не будет перезаписан."
+    throw "Identity file already exists: $identityPath. Choose another Label; existing keys are never overwritten."
 }
 
 & $ageKeygen.Source -o $identityPath
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $identityPath)) {
-    throw "Не удалось создать age identity."
+    throw "Failed to create age identity."
 }
 
 $recipientOutput = & $ageKeygen.Source -y $identityPath
 if ($LASTEXITCODE -ne 0) {
     Remove-Item -LiteralPath $identityPath -Force -ErrorAction SilentlyContinue
-    throw "Не удалось получить публичный recipient из identity."
+    throw "Failed to derive the public age recipient from the identity."
 }
 $recipient = ($recipientOutput | Select-Object -First 1).Trim()
 if ($recipient -notmatch '^age1[0-9a-z]+$') {
     Remove-Item -LiteralPath $identityPath -Force -ErrorAction SilentlyContinue
-    throw "age-keygen вернул значение, не похожее на публичный age recipient."
+    throw "age-keygen returned an invalid public recipient."
 }
 
 if (-not (Test-Path $recipientsPath)) {
     Set-Content -LiteralPath $recipientsPath -Encoding utf8 -Value @(
-        "# Активные публичные age recipients для Beta-пакетов."
-        "# Здесь разрешены только публичные строки age1...; приватные AGE-SECRET-KEY никогда не добавлять."
+        "# Active public age recipients for Beta packages."
+        "# Only public age1... lines are allowed. Never add private AGE-SECRET-KEY values."
         ""
     )
 }
 $existingLines = Get-Content -LiteralPath $recipientsPath -ErrorAction Stop
 if ($existingLines -contains $recipient) {
     Remove-Item -LiteralPath $identityPath -Force
-    throw "Этот recipient уже присутствует в реестре. Новый приватный файл удалён, чтобы не создавать неоднозначную запись."
+    throw "This recipient is already registered. The newly created duplicate identity was removed."
 }
 Add-Content -LiteralPath $recipientsPath -Encoding utf8 -Value $recipient
 
 Write-Host ""
-Write-Host "Создан индивидуальный Beta-ключ."
-Write-Host "Приватный identity (НЕ публиковать и НЕ отправлять в Git): $identityPath"
-Write-Host "Публичный recipient добавлен в: $RecipientsFile"
+Write-Host "Individual Beta identity created."
+Write-Host "PRIVATE identity (never publish or commit): $identityPath"
+Write-Host "Public recipient added to: $RecipientsFile"
 Write-Host ""
-Write-Host "Сделайте резервную копию приватного identity в защищённом месте."
-Write-Host "В Git разрешено отправлять только beta/keys/recipients.txt."
+Write-Host "Back up the private identity in a secure location."
+Write-Host "Only beta/keys/recipients.txt may be committed to Git."
