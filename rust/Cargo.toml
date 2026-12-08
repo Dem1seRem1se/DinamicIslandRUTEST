@@ -6,8 +6,8 @@ description = "Experimental Rust + wgpu implementation of Dynamic Island RU"
 license = "MIT"
 
 [dependencies]
-# eframe integrates egui + egui-wgpu + winit. The selected renderer is explicitly WGPU.
-eframe = { version = "0.38.0", default-features = false, features = ["default_fonts", "system_fonts", "wgpu"] }
+# eframe integrates egui + winit. Glow is selected for reliable transparent child viewports on Windows.
+eframe = { version = "0.38.0", default-features = false, features = ["default_fonts", "system_fonts", "glow"] }
 # Direct dependencies are kept aligned with eframe's renderer/window integration
 # for upcoming custom shaders, monitor handling and native window control.
 wgpu = "30.0"
