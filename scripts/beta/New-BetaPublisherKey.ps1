@@ -27,7 +27,7 @@ $directoryAcl.SetAccessRuleProtection($true, $false)
 $directoryRule = New-Object System.Security.AccessControl.FileSystemAccessRule(
     $currentSid,
     [System.Security.AccessControl.FileSystemRights]::FullControl,
-    [System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit,
+    [System.Security.AccessControl.InheritanceFlags]3,
     [System.Security.AccessControl.PropagationFlags]::None,
     [System.Security.AccessControl.AccessControlType]::Allow
 )
