@@ -188,6 +188,8 @@ Windows-сборка использует именованный системн�
 
 В Windows одновременно работает только один экземпляр Rust-приложения: повторные запуски блокируются системным mutex до создания окон и значка трея. Настройка непрозрачности острова действует в диапазоне 25–100%; значение сохраняется в пользовательском `settings.json`.
 
-## Update channels — design status
+## Update channels — GitHub-only design status
 
-The target design is one application with `stable` (default, public GitHub Releases) and `beta` (closed, per-user activation key) channels. Beta packages are intended to be delivered through a small authenticated service (proposed: Cloudflare Worker + D1 + R2), not by embedding a GitHub token in the client. The current GitHub updater and optional PAT field remain unchanged until the replacement service is deployed and integration-tested. This is design work only; channel selection, key activation and private beta delivery are not implemented yet. See `docs/UPDATE_CHANNELS_DESIGN.md`.
+The target is one application with `stable` (default, public Releases from `DinamicIslandRU`) and `beta` (individual key, no GitHub account required) channels. The private test repository builds Beta packages and encrypts them for active age/X25519 recipients. A separate public GitHub distribution repository will contain only encrypted packages and public manifests; no source code or plaintext executable is published there. The current updater remains unchanged until encryption, key storage, signature verification and the distribution workflow are implemented and tested.
+
+Offline key model limitations: removing a recipient prevents access to future encrypted releases, but cannot revoke packages already downloaded/decrypted or enforce device limits / prevent key sharing. See `docs/UPDATE_CHANNELS_DESIGN.md`.
