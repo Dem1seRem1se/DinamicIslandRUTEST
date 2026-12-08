@@ -1,4 +1,5 @@
 [CmdletBinding()]
+# Private signing material is always created outside the Git working tree.
 param(
     [string]$PublicKeyDestination = "beta/keys/publisher.pub"
 )
