@@ -14,6 +14,8 @@ on:
       - beta
     paths:
       - "rust/**"
+      - "scripts/beta/**"
+      - "beta/keys/**"
       - ".github/workflows/rust-wgpu-prototype.yml"
   workflow_dispatch:
 
