@@ -1,0 +1,230 @@
+name: Encrypted Beta Release
+
+on:
+  push:
+    branches:
+      - beta
+    tags:
+      - "beta-v*"
+
+concurrency:
+  group: encrypted-beta-\${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate-beta-configuration:
+    if: github.ref == 'refs/heads/beta'
+    name: Validate real Beta keys and recipient registry
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Install age and minisign
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes age minisign
+
+      - name: Validate recipients and round-trip encryption
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          chmod 700 "$work"
+          trap 'rm -rf "$work"' EXIT
+          grep -Ev '^(#|[[:space:]]*$)' beta/keys/recipients.txt > "$work/recipients.txt"
+          test -s "$work/recipients.txt"
+          if grep -Ev '^age1[0-9a-z]+$' "$work/recipients.txt"; then
+            echo "Invalid age recipient entry." >&2
+            exit 1
+          fi
+          if [ "$(sort "$work/recipients.txt" | uniq | wc -l)" -ne "$(wc -l < "$work/recipients.txt")" ]; then
+            echo "Duplicate age recipient entries found." >&2
+            exit 1
+          fi
+          age-keygen -o "$work/test-identity.txt" 2>/dev/null
+          age-keygen -y "$work/test-identity.txt" > "$work/test-recipient.txt"
+          cat "$work/test-recipient.txt" >> "$work/recipients.txt"
+          printf 'DynamicIslandRU Beta recipient registry validation\n' > "$work/plain.txt"
+          age -R "$work/recipients.txt" -o "$work/encrypted.age" "$work/plain.txt"
+          age -d -i "$work/test-identity.txt" -o "$work/decrypted.txt" "$work/encrypted.age"
+          cmp "$work/plain.txt" "$work/decrypted.txt"
+          echo "AGE RECIPIENT REGISTRY: PASS"
+          echo "REGISTERED RECIPIENTS: $(wc -l < "$work/recipients.txt") including ephemeral validation recipient"
+
+      - name: Verify configured publisher secret matches public key
+        shell: bash
+        env:
+          BETA_MINISIGN_SECRET_KEY: \${{ secrets.BETA_MINISIGN_SECRET_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$BETA_MINISIGN_SECRET_KEY" || {
+            echo "BETA_MINISIGN_SECRET_KEY is not configured." >&2
+            exit 1
+          }
+          work="$(mktemp -d)"
+          chmod 700 "$work"
+          trap 'rm -rf "$work"' EXIT
+          printf '%s\n' "$BETA_MINISIGN_SECRET_KEY" > "$work/publisher.key"
+          chmod 600 "$work/publisher.key"
+          printf 'DynamicIslandRU publisher key validation\n' > "$work/payload.txt"
+          minisign -S -s "$work/publisher.key" -m "$work/payload.txt" -x "$work/payload.txt.minisig"
+          minisign -V -m "$work/payload.txt" -p beta/keys/publisher.pub -x "$work/payload.txt.minisig"
+          echo "PUBLISHER KEY PAIR: PASS"
+
+  publish-encrypted-beta:
+    if: startsWith(github.ref, 'refs/tags/beta-v')
+    name: Build, sign, encrypt and publish Beta
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout tagged source
+        uses: actions/checkout@v6
+        with:
+          ref: \${{ github.ref }}
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install age and minisign
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          winget install --id FiloSottile.age --exact --silent --accept-package-agreements --accept-source-agreements
+          winget install --id jedisct1.minisign --exact --silent --accept-package-agreements --accept-source-agreements
+          $paths = @(
+            "$env:LOCALAPPDATA\Microsoft\WinGet\Links",
+            "$env:ProgramFiles\age",
+            "$env:ProgramFiles\minisign"
+          )
+          foreach ($path in $paths) {
+            if (Test-Path $path) { $env:PATH = "$path;$env:PATH" }
+          }
+          if (-not (Get-Command age.exe -ErrorAction SilentlyContinue)) { throw "age.exe was not found after installation." }
+          if (-not (Get-Command minisign.exe -ErrorAction SilentlyContinue)) { throw "minisign.exe was not found after installation." }
+          age --version
+          minisign -v
+
+      - name: Validate tag, recipients and publisher key
+        shell: pwsh
+        env:
+          BETA_MINISIGN_SECRET_KEY: \${{ secrets.BETA_MINISIGN_SECRET_KEY }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = $env:GITHUB_REF_NAME
+          if ($tag -notmatch '^beta-v\d+\.\d+\.\d+([+-][0-9A-Za-z.-]+)?$') {
+            throw "Tag must use beta-vMAJOR.MINOR.PATCH[-PRERELEASE] format."
+          }
+          if ([string]::IsNullOrWhiteSpace($env:BETA_MINISIGN_SECRET_KEY)) {
+            throw "BETA_MINISIGN_SECRET_KEY is not configured."
+          }
+          if (-not (Test-Path ".\beta\keys\publisher.pub")) { throw "Publisher public key is missing." }
+          $recipients = @(Get-Content ".\beta\keys\recipients.txt" | Where-Object { $_ -match '^age1[0-9a-z]+$' })
+          if ($recipients.Count -lt 1) { throw "No valid age recipients are registered." }
+          if (($recipients | Select-Object -Unique).Count -ne $recipients.Count) { throw "Duplicate age recipients found." }
+          $metadata = cargo metadata --manifest-path rust/Cargo.toml --no-deps --format-version 1 | ConvertFrom-Json
+          $appVersion = $metadata.packages | Where-Object { $_.name -eq "dynamic-island-ru" } | Select-Object -First 1 -ExpandProperty version
+          $tagVersion = $tag.Substring(6)
+          if ($tagVersion -ne $appVersion) {
+            throw "Beta tag version ($tagVersion) must match rust/Cargo.toml version ($appVersion)."
+          }
+          "BETA_TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "BETA_VERSION=$appVersion" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "BETA_RECIPIENT_COUNT=$($recipients.Count)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Tag, app version and recipient registry validated."
+
+      - name: Build Windows x64 release
+        working-directory: rust
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          cargo build --release
+          if ($LASTEXITCODE -ne 0) { throw "Release build failed." }
+          if (-not (Test-Path ".\target\release\dynamic-island-ru.exe")) {
+            throw "Expected release executable was not produced."
+          }
+
+      - name: Sign package, encrypt for all recipients and create public manifest
+        shell: pwsh
+        env:
+          BETA_MINISIGN_SECRET_KEY: \${{ secrets.BETA_MINISIGN_SECRET_KEY }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $work = Join-Path $env:RUNNER_TEMP "DynamicIslandRU-Beta-Publish"
+          New-Item -ItemType Directory -Force -Path $work | Out-Null
+          $secretPath = Join-Path $work "publisher.minisign.key"
+          $packageDir = Join-Path $work "package"
+          $bundleDir = Join-Path $work "bundle"
+          New-Item -ItemType Directory -Force -Path $packageDir, $bundleDir | Out-Null
+          [System.IO.File]::WriteAllText($secretPath, $env:BETA_MINISIGN_SECRET_KEY, [System.Text.Encoding]::ASCII)
+          $exe = ".\rust\target\release\dynamic-island-ru.exe"
+          Copy-Item $exe (Join-Path $packageDir "dynamic-island-ru.exe")
+          Set-Content -Path (Join-Path $packageDir "VERSION.txt") -Value $env:BETA_VERSION -Encoding ascii
+          Set-Content -Path (Join-Path $packageDir "CHANNEL.txt") -Value "beta" -Encoding ascii
+          Set-Content -Path (Join-Path $packageDir "INSTALL.txt") -Value "Extract the archive and run dynamic-island-ru.exe. Back up your user data before testing pre-release builds." -Encoding utf8
+          $packageName = "DynamicIslandRU-Beta-$env:BETA_VERSION-win-x64.zip"
+          $packageZip = Join-Path $work $packageName
+          Compress-Archive -Path (Join-Path $packageDir "*") -DestinationPath $packageZip -CompressionLevel Optimal
+          $signature = "$packageZip.minisig"
+          minisign -S -s $secretPath -m $packageZip -x $signature -t "Dynamic Island RU Beta $env:BETA_VERSION"
+          if ($LASTEXITCODE -ne 0) { throw "Package signing failed." }
+          minisign -V -m $packageZip -p ".\beta\keys\publisher.pub" -x $signature
+          if ($LASTEXITCODE -ne 0) { throw "Publisher signature verification failed." }
+          Copy-Item $packageZip $bundleDir
+          Copy-Item $signature $bundleDir
+          $bundleZip = Join-Path $work "DynamicIslandRU-Beta-Bundle.zip"
+          Compress-Archive -Path (Join-Path $bundleDir "*") -DestinationPath $bundleZip -CompressionLevel Optimal
+          $cipherName = "DynamicIslandRU-Beta-$env:BETA_VERSION-win-x64.zip.age"
+          $cipherPath = Join-Path $work $cipherName
+          age -R ".\beta\keys\recipients.txt" -o $cipherPath $bundleZip
+          if ($LASTEXITCODE -ne 0) { throw "Age encryption failed." }
+          $hash = (Get-FileHash -Algorithm SHA256 $cipherPath).Hash.ToLowerInvariant()
+          $size = (Get-Item $cipherPath).Length
+          $manifest = [ordered]@{
+            schema_version = 1
+            channel = "beta"
+            tag = $env:BETA_TAG
+            app_version = $env:BETA_VERSION
+            commit = $env:GITHUB_SHA
+            built_at_utc = [DateTime]::UtcNow.ToString("o")
+            platform = "windows"
+            architecture = "x64"
+            encryption = "age"
+            signature = "minisign"
+            recipient_count = [int]$env:BETA_RECIPIENT_COUNT
+            encrypted_asset = $cipherName
+            encrypted_size_bytes = $size
+            encrypted_sha256 = $hash
+            signed_package = $packageName
+            signature_file = "$packageName.minisig"
+          }
+          $manifestPath = Join-Path $work "beta-manifest.json"
+          $manifest | ConvertTo-Json -Depth 5 | Set-Content -Path $manifestPath -Encoding utf8
+          $checksumPath = Join-Path $work "SHA256SUMS.txt"
+          "$hash  $cipherName" | Set-Content -Path $checksumPath -Encoding ascii
+          "BETA_CIPHER_PATH=$cipherPath" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "BETA_MANIFEST_PATH=$manifestPath" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "BETA_CHECKSUM_PATH=$checksumPath" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Encrypted package created and verified. Plaintext files remain only in the ephemeral runner workspace."
+
+      - name: Publish encrypted-only GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          gh release create $env:BETA_TAG $env:BETA_CIPHER_PATH $env:BETA_MANIFEST_PATH $env:BETA_CHECKSUM_PATH --verify-tag --prerelease --title "Dynamic Island RU Beta $env:BETA_VERSION" --notes "Encrypted Windows x64 Beta package. Decryption requires a registered individual age identity. Verify the publisher signature after decryption."
+
+      - name: Remove plaintext and private signing material
+        if: always()
+        shell: pwsh
+        run: |
+          $work = Join-Path $env:RUNNER_TEMP "DynamicIslandRU-Beta-Publish"
+          if (Test-Path $work) {
+            Remove-Item $work -Recurse -Force
+          }
