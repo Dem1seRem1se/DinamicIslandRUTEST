@@ -53,9 +53,5 @@ jobs:
       - name: Build release
         run: cargo build --release
 
-      - name: Upload Windows executable
-        uses: actions/upload-artifact@v6
-        with:
-          name: DynamicIslandRU-Rust-${{ github.sha }}
-          path: rust/target/release/dynamic-island-ru.exe
-          if-no-files-found: error
+      # No artifact upload: this repository is public; plaintext binaries must not be exposed.
+
