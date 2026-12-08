@@ -3,3 +3,10 @@
 # Rust build artifacts
 /rust/target/
 /rust/installer/output/
+
+# Beta private credentials and signing material (never commit)
+*.agekey
+*.identity
+*.minisign.key
+/beta/private/
+/beta/keys/private/
