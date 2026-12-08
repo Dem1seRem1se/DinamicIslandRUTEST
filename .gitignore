@@ -1,2 +1,5 @@
-/target/
 *.log
+
+# Rust build artifacts
+/rust/target/
+/rust/installer/output/

@@ -1,0 +1,59 @@
+name: Rust WGPU Prototype
+
+on:
+  push:
+    branches:
+      - rust/wgpu-prototype
+    paths:
+      - "rust/**"
+      - ".github/workflows/rust-wgpu-prototype.yml"
+  pull_request:
+    branches:
+      - rust/wgpu-prototype
+    paths:
+      - "rust/**"
+      - ".github/workflows/rust-wgpu-prototype.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Keep only the newest branch build active; older commits are superseded.
+concurrency:
+  group: rust-wgpu-prototype-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-build:
+    name: Check and build Windows x64
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - name: Check project
+        run: cargo check
+
+      - name: Validate WGSL and run tests
+        run: cargo test
+
+      - name: Build release
+        run: cargo build --release
+
+      - name: Upload Windows executable
+        uses: actions/upload-artifact@v6
+        with:
+          name: DynamicIslandRU-Rust-${{ github.sha }}
+          path: rust/target/release/dynamic-island-ru.exe
+          if-no-files-found: error
