@@ -187,3 +187,7 @@ Windows-сборка использует именованный системн�
 ### Защита от повторного запуска и прозрачность
 
 В Windows одновременно работает только один экземпляр Rust-приложения: повторные запуски блокируются системным mutex до создания окон и значка трея. Настройка непрозрачности острова действует в диапазоне 25–100%; значение сохраняется в пользовательском `settings.json`.
+
+## Update channels — design status
+
+The target design is one application with `stable` (default, public GitHub Releases) and `beta` (closed, per-user activation key) channels. Beta packages are intended to be delivered through a small authenticated service (proposed: Cloudflare Worker + D1 + R2), not by embedding a GitHub token in the client. The current GitHub updater and optional PAT field remain unchanged until the replacement service is deployed and integration-tested. This is design work only; channel selection, key activation and private beta delivery are not implemented yet. See `docs/UPDATE_CHANNELS_DESIGN.md`.
