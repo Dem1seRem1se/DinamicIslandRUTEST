@@ -1,17 +1,15 @@
-name: Rust WGPU Prototype
+name: Rust Beta Validation
 
 on:
   push:
     branches:
-      - rust/wgpu-prototype
-      - testing/transparency
+      - beta
     paths:
       - "rust/**"
       - ".github/workflows/rust-wgpu-prototype.yml"
   pull_request:
     branches:
-      - rust/wgpu-prototype
-      - testing/transparency
+      - beta
     paths:
       - "rust/**"
       - ".github/workflows/rust-wgpu-prototype.yml"
@@ -22,7 +20,7 @@ permissions:
 
 # Keep only the newest branch build active; older commits are superseded.
 concurrency:
-  group: rust-wgpu-prototype-${{ github.ref }}
+  group: rust-beta-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -56,6 +54,6 @@ jobs:
       - name: Upload Windows executable
         uses: actions/upload-artifact@v6
         with:
-          name: DynamicIslandRU-Rust-${{ github.sha }}
+          name: DynamicIslandRU-Beta-${{ github.sha }}
           path: rust/target/release/dynamic-island-ru.exe
           if-no-files-found: error
