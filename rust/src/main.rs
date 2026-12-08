@@ -19,7 +19,7 @@ use eframe::egui::{
 
 const APP_TITLE: &str = "Dynamic Island RU · Rust Prototype";
 const APP_VERSION: &str = "0.1.0-alpha.3";
-const GITHUB_REPO: &str = "Dem1seRem1se/DinamicIslandRU";
+const GITHUB_REPO: &str = "Dem1seRem1se/DinamicIslandRUTEST";
 
 const APP_ICON_PNG: &[u8] = include_bytes!("../../assets/Dynamic_Island_RU_Icon.png");
 const TRAY_ICON_PNG: &[u8] = include_bytes!("../../assets/Dynamic_Island_RU_Icon_256.png");
@@ -1246,7 +1246,7 @@ fn main() -> eframe::Result {
         viewport = viewport.with_icon(Arc::new(egui::IconData { rgba, width, height }));
     }
     let options = eframe::NativeOptions {
-        renderer: eframe::Renderer::Wgpu,
+        renderer: eframe::Renderer::Glow,
         viewport,
         ..Default::default()
     };
