@@ -1,0 +1,79 @@
+name: Beta Encryption Self-Test
+
+on:
+  push:
+    branches:
+      - beta
+    paths:
+      - ".github/workflows/beta-encryption-selftest.yml"
+      - "scripts/beta/**"
+      - "beta/keys/**"
+  pull_request:
+    branches:
+      - beta
+    paths:
+      - ".github/workflows/beta-encryption-selftest.yml"
+      - "scripts/beta/**"
+      - "beta/keys/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: beta-crypto-selftest-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  age-minisign-roundtrip:
+    name: Verify age encryption and minisign signature
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Install age and minisign
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes age minisign
+
+      - name: Generate ephemeral test keys
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          chmod 700 "$work"
+          echo "BETA_CRYPTO_TEST_DIR=$work" >> "$GITHUB_ENV"
+          age-keygen -o "$work/test-identity.txt"
+          age-keygen -y "$work/test-identity.txt" > "$work/recipient.txt"
+          minisign -G -s "$work/test-signing.key" -p "$work/test-signing.pub" -W
+
+      - name: Encrypt, hash, decrypt and compare
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$BETA_CRYPTO_TEST_DIR"
+          printf 'DynamicIslandRU Beta crypto self-test; no application binary.\n' > "$work/payload.txt"
+          age -R "$work/recipient.txt" -o "$work/payload.age" "$work/payload.txt"
+          sha256sum "$work/payload.age" | tee "$work/payload.age.sha256"
+          sha256sum --check "$work/payload.age.sha256"
+          age -d -i "$work/test-identity.txt" -o "$work/decrypted.txt" "$work/payload.age"
+          cmp "$work/payload.txt" "$work/decrypted.txt"
+
+      - name: Sign plaintext and verify publisher signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$BETA_CRYPTO_TEST_DIR"
+          minisign -S -s "$work/test-signing.key" -m "$work/payload.txt" -x "$work/payload.txt.minisig" -t "DynamicIslandRU Beta crypto self-test"
+          minisign -V -m "$work/payload.txt" -p "$work/test-signing.pub" -x "$work/payload.txt.minisig"
+
+      - name: Remove temporary private material
+        if: always()
+        shell: bash
+        run: |
+          if [ -n "${BETA_CRYPTO_TEST_DIR:-}" ] && [ -d "$BETA_CRYPTO_TEST_DIR" ]; then
+            rm -rf "$BETA_CRYPTO_TEST_DIR"
+          fi
+
+      # No artifacts, cache, Release assets, or plaintext package uploads.
