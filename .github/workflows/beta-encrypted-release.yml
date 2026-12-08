@@ -6,6 +6,7 @@ on:
       - beta
     tags:
       - "beta-v*"
+  workflow_dispatch:
 
 concurrency:
   group: encrypted-beta-\${{ github.ref }}
@@ -225,6 +226,11 @@ jobs:
           $manifest | ConvertTo-Json -Depth 5 | Set-Content -Path $manifestPath -Encoding utf8
           $checksumPath = Join-Path $work "SHA256SUMS.txt"
           "$hash  $cipherName" | Set-Content -Path $checksumPath -Encoding ascii
+
+          # Remove plaintext executable, package, signature and private key before any Release upload.
+          Remove-Item $exe -Force
+          Remove-Item $packageDir, $bundleDir, $packageZip, $signature, $bundleZip, $secretPath -Recurse -Force
+
           "BETA_CIPHER_PATH=$cipherPath" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "BETA_MANIFEST_PATH=$manifestPath" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "BETA_CHECKSUM_PATH=$checksumPath" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
