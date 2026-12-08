@@ -1,3 +1,7 @@
+## Beta distribution security
+
+The existing `Dem1seRem1se/DinamicIslandRUTEST` repository is public and hosts the `beta` source branch. No third distribution repository is planned. Future Beta Releases in this repository must contain encrypted packages only; plaintext EXE/ZIP files must never be uploaded as GitHub Actions artifacts or Release assets. The validation workflow builds on an ephemeral Windows runner and intentionally does not upload the executable. Individual age/X25519 identities, publisher signature verification and the Beta client UI are not implemented yet. Stable updates continue to use the main `DinamicIslandRU` repository.
+
 
 
 ## Island modes and built-in tabs
