@@ -22,7 +22,7 @@ permissions:
 
 # Keep only the newest branch build active; older commits are superseded.
 concurrency:
-  group: rust-wgpu-prototype-${{ github.ref }}
+  group: rust-transparency-test-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
