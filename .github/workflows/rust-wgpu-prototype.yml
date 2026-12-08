@@ -53,6 +53,8 @@ jobs:
           $errors = $null
           [System.Management.Automation.Language.Parser]::ParseFile("$PWD/../scripts/beta/New-BetaRecipient.ps1", [ref]$tokens, [ref]$errors) | Out-Null
           if ($errors.Count -gt 0) { $errors | Format-List; exit 1 }
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD/../scripts/beta/New-BetaPublisherKey.ps1", [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) { $errors | Format-List; exit 1 }
 
       - name: Check project
         run: cargo check
