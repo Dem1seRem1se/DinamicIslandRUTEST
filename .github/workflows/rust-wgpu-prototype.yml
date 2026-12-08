@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   windows-build:
-    name: Check and build Windows x64
+    name: Check and build Windows x64 (no public binary artifacts)
     runs-on: windows-latest
     defaults:
       run:
@@ -48,12 +48,9 @@ jobs:
       - name: Validate WGSL and run tests
         run: cargo test
 
-      - name: Build release
+      - name: Build release locally on ephemeral runner
         run: cargo build --release
 
-      - name: Upload Windows executable
-        uses: actions/upload-artifact@v6
-        with:
-          name: DynamicIslandRU-Beta-${{ github.sha }}
-          path: rust/target/release/dynamic-island-ru.exe
-          if-no-files-found: error
+      # Intentionally do not upload the EXE or any plaintext package.
+      # This repository is public; Actions artifacts and logs must not expose
+      # unencrypted Beta binaries. Encrypted publishing will use a separate workflow.
